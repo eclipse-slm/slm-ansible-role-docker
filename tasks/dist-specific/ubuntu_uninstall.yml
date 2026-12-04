@@ -19,6 +19,13 @@
     apt remove -y {{ packages_to_remove | join(' ') }}
   register: shell_uninstall_result
   changed_when: false
-  
 
-  
+- name: Remove Docker apt repository entries
+  ansible.builtin.include_tasks: ../helper/remove_conflicting_docker_apt_sources.yml
+  vars:
+    docker_apt_keep_sources_file: ""
+
+- name: Remove Docker apt repository key
+  ansible.builtin.file:
+    path: /etc/apt/keyrings/docker.asc
+    state: absent

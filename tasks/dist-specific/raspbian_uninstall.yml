@@ -22,6 +22,16 @@
     path: /tmp/get-docker.sh
     state: absent
 
+- name: Remove Docker apt repository entries
+  ansible.builtin.include_tasks: ../helper/remove_conflicting_docker_apt_sources.yml
+  vars:
+    docker_apt_keep_sources_file: ""
+
+- name: Remove Docker apt repository key
+  ansible.builtin.file:
+    path: /etc/apt/keyrings/docker.asc
+    state: absent
+
 - name: Remove pip packages
   ansible.builtin.pip:
     name:

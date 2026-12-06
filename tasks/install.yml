@@ -7,7 +7,7 @@
 
 - name: Unsupported Linux distribution
   fail:
-    msg: "Unsupported Linux distribution: {{ ansible_distribution }}"
+    msg: "Unsupported Linux distribution: {{ ansible_facts['distribution'] }}"
   when: not ((ansible_facts["os_family"] == "Windows") or
         (ansible_facts["distribution"] == 'CentOS') or 
         (ansible_facts["distribution"] == 'Ubuntu') or 
@@ -58,5 +58,5 @@
 - name: Expose TCP port
   ansible.builtin.include_tasks: helper/add_config_for_expose_tcp_port.yml
   when:
-    - expose_docker_tcp_port | default(expose_docker_tcp_port_default)
+    - expose_docker_tcp_port | default(expose_docker_tcp_port_default) | bool
     - ansible_facts["os_family"] != "Windows"

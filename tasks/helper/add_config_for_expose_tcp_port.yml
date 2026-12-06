@@ -1,21 +1,21 @@
 ---
 - name: Check firewalld status (CentOS)
-  when: ansible_distribution == 'CentOS'
+  when: ansible_facts['distribution'] == 'CentOS'
   ansible.builtin.service_facts:
 
 - name: Add firewall rule (CentOS)
   when:
-    - ansible_distribution == 'CentOS'
+    - ansible_facts['distribution'] == 'CentOS'
     - ansible_facts.services['firewalld.service'] is defined
     - ansible_facts.services['firewalld.service'].state == "running"
   block:
     - name: Install python-firewall (CentOS7/9)
-      when: ansible_distribution_major_version != "8"
+      when: ansible_facts['distribution_major_version'] != "8"
       ansible.builtin.yum:
         name: python-firewall
 
     - name: Install firewall python package (CentOS8)
-      when: ansible_distribution_major_version == "8"
+      when: ansible_facts['distribution_major_version'] == "8"
       ansible.builtin.yum:
         name: python3-firewall
 

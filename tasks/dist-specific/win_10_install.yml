@@ -71,7 +71,7 @@
 
 - name: Expose TCP Port
   ansible.builtin.include_tasks: helper/add_config_for_expose_tcp_port_win.yml
-  when: expose_docker_tcp_port | default(expose_docker_tcp_port_default)
+  when: expose_docker_tcp_port | default(expose_docker_tcp_port_default) | bool
 
 - name: Reboot after Docker Desktop Install / TCP Expose
   when: install_docker_desktop.changed or (install_docker_desktop.status_code == 200 and not install_docker_desktop.msg == "OK") or copy_config_file_cmd.changed | default(false)

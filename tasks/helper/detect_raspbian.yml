@@ -1,0 +1,29 @@
+---
+# Sets docker_is_raspbian: true on Raspberry Pi OS with the 32-bit "Raspbian" userland (armhf), false otherwise.
+#
+# Ansible reports these hosts as distribution 'Debian'. They are recognised by the ID in /etc/os-release
+# (ID=raspbian), which is always present, or by lsb_release (ansible_facts['lsb']['id'] == 'Raspbian'), which is only
+# available when the package lsb-release is installed. Note: the fact is ansible_facts['lsb']['id'];
+# ansible_facts['lsb.id'] is never defined.
+#
+# The 64-bit Raspberry Pi OS is plain Debian arm64 (ID=debian, lsb_release: Debian) and is installed from the Debian
+# repository of Docker like any other Debian host, so it is deliberately not matched here.
+- name: Read /etc/os-release (Debian)
+  ansible.builtin.slurp:
+    src: /etc/os-release
+  register: docker_os_release
+  failed_when: false
+  when: ansible_facts['distribution'] == 'Debian'
+
+- name: Detect Raspbian (32-bit Raspberry Pi OS)
+  ansible.builtin.set_fact:
+    docker_is_raspbian: >-
+      {{ ansible_facts['distribution'] == 'Debian'
+         and ((ansible_facts['lsb']['id'] | default('') | lower) == 'raspbian'
+              or 'raspbian' in (docker_os_release.content | default('') | b64decode
+                                | regex_findall('^ID="?([^"\s]+)"?', multiline=True)
+                                | map('lower') | list)) }}
+
+- name: Print Raspbian detection result
+  ansible.builtin.debug:
+    msg: "distribution={{ ansible_facts['distribution'] }}, docker_is_raspbian={{ docker_is_raspbian }}"

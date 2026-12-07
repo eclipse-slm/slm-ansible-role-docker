@@ -1,44 +1,76 @@
 ---
-- name: Get date of control node
-  set_fact:
-    date_and_time: "{{ lookup('pipe','date \"+%C%y-%m-%d %H:%M:%S\"') }}"
+# Raspberry Pi OS 32-bit (Raspbian userland, armhf; detected by helper/detect_raspbian.yml).
+#
+# Docker publishes the packages for it in its Raspbian repository (download.docker.com/linux/raspbian), which the
+# convenience script https://get.docker.com configures (for Trixie, which has no Raspbian repository, the script uses the
+# Debian repository). The Debian armhf packages that dist-specific/debian_install.yml would install are built for ARMv7
+# and do not run on ARMv6 boards (Raspberry Pi 1 / Zero). Note: Docker Engine 28 is the last major version Docker
+# publishes for 32-bit Raspberry Pi OS. The 64-bit Raspberry Pi OS is Debian arm64 and takes the Debian path.
 
-- name: Assure date/time of target host aligns with control node
-  ansible.builtin.shell: "date -s \"{{ date_and_time }}\""
+# A Raspberry Pi has no real-time clock: before NTP has synchronised, its clock can be far behind, and apt rejects
+# repository metadata that is "not valid yet". The clock is only set if it is off by more than 5 minutes (in UTC on
+# both sides, so different time zones of control node and target do not matter).
+- name: Get UTC time of the target host
+  ansible.builtin.command: date -u +%s
+  register: docker_target_epoch
   changed_when: false
+
+- name: Get UTC time of the control node
+  ansible.builtin.set_fact:
+    docker_control_node_epoch: "{{ lookup('ansible.builtin.pipe', 'date -u +%s') }}"
+    docker_control_node_utc: "{{ lookup('ansible.builtin.pipe', 'date -u \"+%Y-%m-%d %H:%M:%S\"') }}"
+
+- name: Align the clock of the target host with the control node
+  ansible.builtin.command: date -u -s "{{ docker_control_node_utc }}"
+  when: ((docker_control_node_epoch | int) - (docker_target_epoch.stdout | int)) | abs > 300
 
 - name: Allow release-info change for APT repositories (required on older buster releases)
-  command: apt-get update -y --allow-releaseinfo-change
+  ansible.builtin.command: apt-get update -y --allow-releaseinfo-change
   changed_when: false
 
-- name: Download Docker install convenience script.
-  ansible.builtin.get_url:
-    url: https://get.docker.com/
-    dest: /tmp/get-docker.sh
-    mode: 0775
-    validate_certs: no
+- name: Check if Docker is installed
+  ansible.builtin.stat:
+    path: /usr/bin/docker
+  register: docker_binary
 
-- name: Check if docker is installed
-  docker_host_info:
-  failed_when: false
-  register: docker_info
+# The convenience script is not meant to update an existing installation (it warns and waits), so it only runs if
+# Docker is not installed yet.
+- name: Install Docker with the convenience script
+  when: not docker_binary.stat.exists
+  block:
+    - name: Download Docker install convenience script
+      ansible.builtin.get_url:
+        url: https://get.docker.com/
+        dest: /tmp/get-docker.sh
+        mode: "0755"
 
-- name: Set 'can_talk_to_docker'
-  set_fact:
-    can_talk_to_docker: "{{ docker_info.can_talk_to_docker | default(true) }}"
+    - name: Run Docker install convenience script
+      ansible.builtin.command: sh /tmp/get-docker.sh
+      environment:
+        CHANNEL: stable
+      register: run_script_result
+      # rc 100: apt/dpkg lock held by another process (e.g. unattended upgrades)
+      until: run_script_result.rc != 100
+      retries: 5
+      delay: 3
 
-- name: Run Docker install convenience script.
-  ansible.builtin.command: /tmp/get-docker.sh
-  environment:
-    CHANNEL: stable
-  when: not can_talk_to_docker
-  register: run_script_result
-  until: not run_script_result.rc == 100
-  retries: 5
-  delay: 3
+# Python libraries of the community.docker modules, as on Debian (dist-specific/debian_install.yml). Installing with pip
+# into the system Python is refused on Raspberry Pi OS 12+ (PEP 668, externally managed environment).
+- name: Install python3-pip (Raspbian < 12)
+  when: ansible_facts['distribution_major_version'] | int < 12
+  ansible.builtin.apt:
+    name: python3-pip
+    state: present
+    update_cache: true
 
-- name: Install pip packages
+- name: Install pip packages (Raspbian < 12)
+  when: ansible_facts['distribution_major_version'] | int < 12
   ansible.builtin.pip:
-    name:
-      - docker
-      - docker-compose
+    name: "packaging"
+
+- name: Install Python packages (Raspbian >= 12)
+  when: ansible_facts['distribution_major_version'] | int >= 12
+  ansible.builtin.apt:
+    name: "python3-packaging"
+    state: present
+    update_cache: true

@@ -73,8 +73,15 @@
   ansible.builtin.include_tasks: helper/add_config_for_expose_tcp_port_win.yml
   when: expose_docker_tcp_port | default(expose_docker_tcp_port_default) | bool
 
+# install_docker_desktop is registered with ignore_errors: status_code (HTTP status of the installer download) and msg
+# are only part of some results, and reboot_required only of successful ones; a missing key must not fail the play.
 - name: Reboot after Docker Desktop Install / TCP Expose
-  when: install_docker_desktop.changed or (install_docker_desktop.status_code == 200 and not install_docker_desktop.msg == "OK") or copy_config_file_cmd.changed | default(false)
+  when: >-
+    (install_docker_desktop.changed | default(false))
+    or (install_docker_desktop.reboot_required | default(false))
+    or ((install_docker_desktop.status_code | default(0) | int) == 200
+        and (install_docker_desktop.msg | default('OK')) != 'OK')
+    or (copy_config_file_cmd.changed | default(false))
   ansible.windows.win_reboot:
     reboot_timeout: 180
     post_reboot_delay: 90

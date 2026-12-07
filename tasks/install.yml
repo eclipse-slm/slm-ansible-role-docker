@@ -9,11 +9,15 @@
   fail:
     msg: "Unsupported Linux distribution: {{ ansible_facts['distribution'] }}"
   when: not ((ansible_facts["os_family"] == "Windows") or
-        (ansible_facts["distribution"] == 'CentOS') or 
-        (ansible_facts["distribution"] == 'Ubuntu') or 
-        ((ansible_facts["distribution"] == 'Debian') and (ansible_facts["lsb.id"] | default('') != 'Raspbian')) or
-        ((ansible_facts["distribution"] == 'Debian') and (ansible_facts["lsb.id"] | default('') == 'Raspbian'))
+        (ansible_facts["distribution"] == 'CentOS') or
+        (ansible_facts["distribution"] == 'Ubuntu') or
+        (ansible_facts["distribution"] == 'Debian')
         )
+
+# Debian also covers Raspberry Pi OS; the 32-bit variant (Raspbian) is installed differently, see the helper
+- name: Detect Raspbian
+  ansible.builtin.include_tasks: helper/detect_raspbian.yml
+  when: ansible_facts["os_family"] != "Windows"
 
 # Must run before the first apt cache update: conflicting Docker repository
 # entries (e.g. from older role versions) make every apt update fail.
@@ -24,9 +28,11 @@
       {{ '/etc/apt/sources.list.d/docker.list'
          if ansible_facts['distribution'] == 'Ubuntu' and ansible_facts['distribution_major_version'] | int <= 20
          else '/etc/apt/sources.list.d/docker.sources' }}
+  # Not on Raspbian: the convenience script manages its own entry there, and hosts that got Docker from the Debian
+  # repository with older role versions keep their entry (the script only runs if Docker is not installed).
   when: >-
     ansible_facts["distribution"] == 'Ubuntu' or
-    (ansible_facts["distribution"] == 'Debian' and ansible_facts["lsb.id"] | default('') != 'Raspbian')
+    (ansible_facts["distribution"] == 'Debian' and not docker_is_raspbian)
 
 - name: Cleanup before install
   ansible.builtin.include_tasks: helper/cleanup_before_install.yml
@@ -43,13 +49,13 @@
   ansible.builtin.include_tasks: dist-specific/debian_install.yml
   when:
     - ansible_facts["distribution"] == 'Debian'
-    - ansible_facts["lsb.id"] | default('') != 'Raspbian'
+    - not docker_is_raspbian
 
 - name: Include Raspbian Install Tasks
   ansible.builtin.include_tasks: dist-specific/raspbian_install.yml
   when:
     - ansible_facts["distribution"] == 'Debian'
-    - ansible_facts["lsb.id"] | default('') == 'Raspbian'
+    - docker_is_raspbian
 
 - name: Include Windows 10 Install Tasks
   ansible.builtin.include_tasks: dist-specific/win_10_install.yml

@@ -3,15 +3,12 @@ def default_scenarios = [
     "uninstall"
 ]
 
+// Targets need Python >= 3.9 (ansible-core 2.22): Ubuntu 18.04/20.04 and CentOS 7/8 are no longer tested.
 def scenarios = [
     "ubuntu2404":   default_scenarios,
     "ubuntu2204":   default_scenarios,
-    "ubuntu2004":   default_scenarios,
-    "ubuntu1804":   default_scenarios,
     "centos10":     default_scenarios,
     "centos9":      default_scenarios,
-    "centos8":      default_scenarios,
-    "centos7":      default_scenarios,
     "debian13":     default_scenarios,
     "debian12":     default_scenarios,
     "debian11":     default_scenarios

@@ -47,11 +47,15 @@
 - name: Install pip packages (Debian < 12)
   when: ansible_facts['distribution_major_version'] | int < 12
   ansible.builtin.pip:
-    name: "packaging"
+    name:
+      - packaging
+      - docker
 
 - name: Install pip packages (Debian >= 12)
   when: ansible_facts['distribution_major_version'] | int >= 12
   ansible.builtin.apt:
-    name: "python3-packaging"
+    name:
+      - python3-packaging
+      - python3-docker
     state: present
     update_cache: true
